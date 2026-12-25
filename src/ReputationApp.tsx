@@ -5,11 +5,13 @@ import { ShareDialog } from './components/ShareDialog'
 import {
   canPickFolder,
   captureTime,
+  droppedFolder,
+  droppedSource,
   folderPermission,
   folderSource,
   loadShotFolder,
+  onceSource,
   openLocalSource,
-  pickRecent,
   pickShotFolder,
   saveShotFolder,
   shotKey,
@@ -80,6 +82,8 @@ export function ReputationApp() {
   const [shareOpen, setShareOpen] = useState(false)
   const [local, setLocal] = useState<ShotSource | null>(null)
   const [picked, setPicked] = useState<PickedFolder | null>(null)
+  /** A folder the browser cannot remember: dragged onto the page, or read once. */
+  const [session, setSession] = useState<ShotSource | null>(null)
   const [sourceReady, setSourceReady] = useState(false)
   const queueRef = useRef<File[]>([])
   const processingRef = useRef(false)
@@ -89,9 +93,9 @@ export function ReputationApp() {
   const enqueueFilesRef = useRef<(files: File[], source: ScanSource) => void>(() => {})
 
   const pickedSource = useMemo(() => (picked ? folderSource(picked.folder) : null), [picked])
-  const source = picked ? (picked.allowed ? pickedSource : null) : local
-  const needsPermission = Boolean(picked && !picked.allowed)
-  const watching = Boolean(settings.auto && source)
+  const source = session ?? (picked ? (picked.allowed ? pickedSource : null) : local)
+  const needsPermission = Boolean(picked && !picked.allowed && !session)
+  const watching = Boolean(settings.auto && source?.live)
 
   useEffect(() => {
     void loadStoredLanguagePack().then((pack) => {
@@ -222,7 +226,7 @@ export function ReputationApp() {
   }
 
   async function scanLatest() {
-    if (!picked && !local) {
+    if (!source && !picked) {
       setSettingsOpen(true)
       setStatus('Choose your Star Citizen screenshot folder in Scan settings first')
       return
@@ -260,41 +264,74 @@ export function ReputationApp() {
     }
   }
 
+  /** Says what happens next, then lets auto scan take over. */
+  async function startUsing(from: ShotSource, apply: () => void) {
+    if (!settings.auto) setStatus(`Using ${from.label}. Auto scan is off, so press Scan latest`)
+    else if (!hasRanksRef.current) setStatus(`Using ${from.label}. Looking for your ranks…`)
+    else setStatus(`Using ${from.label}. New screenshots are scanned automatically`)
+    apply()
+    const { newestAt } = await from.list({ minutes: 0, maxImages: 1 })
+    if (!newestAt) {
+      setStatus(`No screenshots found in ${from.label}. Choose the folder that holds the images, not the one above it`)
+    }
+  }
+
   async function chooseFolder() {
     try {
       const folder = await pickShotFolder()
       if (!folder) return
       const allowed = await folderPermission(folder, true)
-      if (!allowed) setStatus(`The browser did not allow access to ${folder.name}`)
-      else if (!settings.auto) setStatus(`Using ${folder.name}. Auto scan is off, so press Scan latest`)
-      else if (!hasRanksRef.current) setStatus(`Using ${folder.name}. Looking for your ranks…`)
-      else setStatus(`Using ${folder.name}. New screenshots are scanned automatically`)
-      setPicked({ folder, allowed })
       await saveShotFolder(folder)
-      if (!allowed) return
-      const { newestAt } = await folderSource(folder).list({ minutes: 0, maxImages: 1 })
-      if (!newestAt) {
-        setStatus(`No screenshots found in ${folder.name}. Choose the folder that holds the images, not the one above it`)
+      if (!allowed) {
+        setStatus(`The browser did not allow access to ${folder.name}`)
+        setPicked({ folder, allowed })
+        return
       }
+      await startUsing(folderSource(folder), () => {
+        setSession(null)
+        setPicked({ folder, allowed })
+      })
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Could not open that folder')
     }
   }
 
   async function forgetFolder() {
+    setSession(null)
     setPicked(null)
     await saveShotFolder(null).catch(() => {})
   }
 
-  /** Browsers without folder access hand over the folder's files once. */
-  function scanFolderFiles(files: File[]) {
-    const images = imageFiles(files).map((file) => ({
-      file,
-      at: captureTime(file.name, file.lastModified),
-    }))
-    const recent = pickRecent(images, settings).reverse()
-    if (recent.length) enqueueFiles(recent.map((item) => item.file), 'print')
-    else setStatus('No screenshots in that folder match the scan settings')
+  /** Browsers without a folder picker hand over the folder's files once. */
+  async function scanFolderFiles(files: File[]) {
+    if (!files.length) return
+    const from = onceSource(files)
+    setSession(from)
+    setStatus(`Looking through ${from.label}…`)
+    try {
+      const { shots, newestAt } = await from.list(hasRanksRef.current ? settings : LOOK_BACK)
+      if (shots.length) enqueueFiles(await readShots(shots), 'print')
+      else if (!newestAt) setStatus(`No screenshots found in ${from.label}`)
+      else {
+        setStatus(
+          `Nothing in ${from.label} matches the scan settings. The newest is from ${formatWhen(newestAt)}. Use Scan older screenshots to go further back`,
+        )
+      }
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Could not read that folder')
+    }
+  }
+
+  function dropFiles(data: DataTransfer) {
+    const folder = droppedFolder(data)
+    if (!folder) {
+      enqueueFiles(imageFiles([...data.files]), 'upload')
+      return
+    }
+    const from = droppedSource(folder)
+    startUsing(from, () => setSession(from)).catch(() => {
+      setStatus(`Could not read ${from.label}`)
+    })
   }
 
   useEffect(() => {
@@ -303,7 +340,7 @@ export function ReputationApp() {
   })
 
   useEffect(() => {
-    if (!settings.auto || !source) return
+    if (!settings.auto || !source?.live) return
     let stopped = false
     let checking = false
     let failing = false
@@ -366,7 +403,7 @@ export function ReputationApp() {
     }
   }, [watching])
 
-  const folderLabel = picked ? picked.folder.name : (local?.label ?? '')
+  const folderLabel = session ? session.label : picked ? picked.folder.name : (local?.label ?? '')
   const tagline = needsPermission
     ? 'Auto scan is paused until you allow access to the screenshot folder'
     : watching
@@ -374,24 +411,24 @@ export function ReputationApp() {
       : 'Scan, drop, or paste Reputation & Career screenshots'
 
   return (
-    <div className="rep-app">
+    <div
+      className="rep-app"
+      onDragOver={(event) => {
+        event.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false)
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        setDragOver(false)
+        dropFiles(event.dataTransfer)
+      }}
+    >
       <div className="atmosphere" aria-hidden />
       <header
         className={`rep-topbar${dragOver ? ' is-over' : ''}`}
-        onDragEnter={(event) => {
-          event.preventDefault()
-          setDragOver(true)
-        }}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setDragOver(true)
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDragOver(false)
-          enqueueFiles(imageFiles([...event.dataTransfer.files]), 'upload')
-        }}
       >
         <div>
           <p className="brand">SC Faction Reputation</p>
@@ -458,7 +495,8 @@ export function ReputationApp() {
             settings={settings}
             folderLabel={folderLabel}
             needsPermission={needsPermission}
-            picked={Boolean(picked)}
+            picked={Boolean(picked || session)}
+            watching={watching}
             canPick={canPickFolder()}
             onChange={(next) => {
               setSettings(next)
@@ -467,7 +505,7 @@ export function ReputationApp() {
             onPickFolder={() => void chooseFolder()}
             onForgetFolder={() => void forgetFolder()}
             onAllowFolder={() => void allowPickedFolder()}
-            onScanFiles={scanFolderFiles}
+            onScanFiles={(files) => void scanFolderFiles(files)}
             onScanOlder={() => void scanOlder()}
             canScanOlder={Boolean(source || picked) && !busy}
             onClose={() => setSettingsOpen(false)}

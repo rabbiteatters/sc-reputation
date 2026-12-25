@@ -12,6 +12,8 @@ After that, auto scan and **Scan latest** follow the limits in **Scan settings**
 
 You can also choose images with **Scan screenshot**, or drop or paste them. Firefox and Safari can scan a folder once but cannot watch it.
 
+Brave turns the folder picker off. Drag the screenshot folder from File Explorer onto the page instead, and it is watched until you reload or close the page. To use the picker, enable `brave://flags/#file-system-access-api` and restart Brave.
+
 ## Features
 
 - **Scan settings:** the screenshot folder, the auto scan switch, how many minutes back to look, and the most images per scan.

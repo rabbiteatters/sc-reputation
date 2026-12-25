@@ -1,7 +1,7 @@
 /**
- * Where reputation screenshots come from: a folder picked in the browser, or the
- * default Star Citizen folder served by the local Vite server. The published
- * site has no server, so only the picked folder works there.
+ * Where reputation screenshots come from: a folder picked in the browser, a folder
+ * dragged onto the page, or the default Star Citizen folder served by the local
+ * Vite server, which the published site does not have.
  */
 
 export interface Shot {
@@ -28,6 +28,8 @@ export interface ShotList {
 
 export interface ShotSource {
   label: string
+  /** False for a one-time copy of the file list, which never shows new screenshots. */
+  live: boolean
   list: (window: ShotWindow) => Promise<ShotList>
 }
 
@@ -105,6 +107,7 @@ export async function openLocalSource(): Promise<ShotSource | null> {
   if (!probe?.dir) return null
   return {
     label: probe.dir,
+    live: true,
     list: async (window) => {
       const found = await fetchLocalShots(window)
       if (!found) throw new Error('The local screenshot server is not running')
@@ -163,33 +166,34 @@ export async function folderPermission(folder: ShotFolder, ask: boolean): Promis
   }
 }
 
-export function folderSource(folder: ShotFolder): ShotSource {
+interface FolderFile {
+  name: string
+  read: () => Promise<File>
+}
+
+function filesSource(label: string, live: boolean, listFiles: () => Promise<FolderFile[]>): ShotSource {
   const times = new Map<string, number>()
   return {
-    label: folder.name,
+    label,
+    live,
     list: async (window) => {
-      const files: FileSystemFileHandle[] = []
-      for await (const entry of folder.values()) {
-        if (entry.kind === 'file' && IMAGE_NAME.test(entry.name)) {
-          files.push(entry as FileSystemFileHandle)
-        }
-      }
+      const files = (await listFiles()).filter((file) => IMAGE_NAME.test(file.name))
       const found = await Promise.all(
-        files.map(async (handle) => {
-          let at = times.get(handle.name) ?? captureTime(handle.name, 0)
+        files.map(async ({ name, read }) => {
+          let at = times.get(name) ?? captureTime(name, 0)
           if (!at) {
-            const file = await handle.getFile().catch(() => null)
+            const file = await read().catch(() => null)
             if (!file) return null
             at = file.lastModified
           }
-          times.set(handle.name, at)
+          times.set(name, at)
           return {
-            key: shotKey(handle.name, at),
-            name: handle.name,
+            key: shotKey(name, at),
+            name,
             at,
             read: async () => {
               await settle(at)
-              return handle.getFile()
+              return read()
             },
           }
         }),
@@ -201,6 +205,55 @@ export function folderSource(folder: ShotFolder): ShotSource {
       }
     },
   }
+}
+
+export function folderSource(folder: ShotFolder): ShotSource {
+  return filesSource(folder.name, true, async () => {
+    const files: FolderFile[] = []
+    for await (const entry of folder.values()) {
+      if (entry.kind !== 'file') continue
+      files.push({ name: entry.name, read: () => (entry as FileSystemFileHandle).getFile() })
+    }
+    return files
+  })
+}
+
+/**
+ * A folder dragged onto the page. Brave turns the folder picker off, but it lists
+ * a dragged folder again on every call, so new screenshots still show up. The
+ * browser forgets the folder when the page closes.
+ */
+export function droppedSource(folder: FileSystemDirectoryEntry): ShotSource {
+  return filesSource(folder.name, true, async () => {
+    const reader = folder.createReader()
+    const files: FolderFile[] = []
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+        reader.readEntries(resolve, reject),
+      )
+      if (!batch.length) return files
+      for (const entry of batch) {
+        if (!entry.isFile) continue
+        const read = () =>
+          new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))
+        files.push({ name: entry.name, read })
+      }
+    }
+  })
+}
+
+/** Files handed over once by a folder input. */
+export function onceSource(files: File[]): ShotSource {
+  const label = files[0]?.webkitRelativePath.split('/')[0] || 'that folder'
+  return filesSource(label, false, async () =>
+    files.map((file) => ({ name: file.name, read: async () => file })),
+  )
+}
+
+/** Must run inside the drop event, before the browser clears the dragged items. */
+export function droppedFolder(data: DataTransfer): FileSystemDirectoryEntry | null {
+  const entries = [...data.items].map((item) => item.webkitGetAsEntry?.())
+  return (entries.find((entry) => entry?.isDirectory) as FileSystemDirectoryEntry | undefined) ?? null
 }
 
 // The handle can only be kept in IndexedDB; localStorage would lose it.

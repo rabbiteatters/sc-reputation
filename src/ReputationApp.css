@@ -133,6 +133,14 @@ button.ghost:disabled {
   cursor: not-allowed;
 }
 
+.rep-settings-drop {
+  margin: 0;
+  padding: 0.7rem;
+  border: 1px dashed rgba(78, 207, 126, 0.55);
+  border-radius: 6px;
+  color: var(--fog);
+}
+
 .rep-topbar.is-over .rep-scan-actions {
   outline: 1px solid rgba(72, 180, 110, 0.7);
   outline-offset: 4px;

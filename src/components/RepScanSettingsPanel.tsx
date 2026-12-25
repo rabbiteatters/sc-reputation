@@ -13,6 +13,7 @@ interface Props {
   /** A picked folder that the browser wants confirmed again. */
   needsPermission: boolean
   picked: boolean
+  watching: boolean
   canPick: boolean
   onChange: (settings: RepScanSettings) => void
   onPickFolder: () => void
@@ -65,11 +66,14 @@ function NumberField({
   )
 }
 
+const isBrave = 'brave' in navigator
+
 export function RepScanSettingsPanel({
   settings,
   folderLabel,
   needsPermission,
   picked,
+  watching,
   canPick,
   onChange,
   onPickFolder,
@@ -118,10 +122,17 @@ export function RepScanSettingsPanel({
               </button>
             ) : null}
           </div>
+          {!canPick && isBrave && !watching ? (
+            <p className="rep-settings-drop">
+              For auto scan in Brave, drag this folder from File Explorer onto this page.
+            </p>
+          ) : null}
           <small>
             {canPick
               ? 'Screenshots are read in this browser and are not uploaded.'
-              : 'This browser cannot keep watching a folder. Use Chrome or Edge for auto scan.'}
+              : isBrave
+                ? 'Brave forgets the folder when you reload or close the page. To make it remember, open brave://flags/#file-system-access-api, choose Enabled, and restart Brave. Screenshots are not uploaded.'
+                : 'This browser cannot keep watching a folder. Use Chrome or Edge for auto scan.'}
           </small>
           <input
             ref={(node) => {
