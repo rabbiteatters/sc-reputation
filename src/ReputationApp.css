@@ -316,8 +316,93 @@ button.ghost:disabled {
   text-overflow: ellipsis;
 }
 
-.faction-rep-side-copy > .faction-rep-card-rank {
+/* A card is a head of fixed height plus one line per rank type. */
+.rep-card {
+  position: relative;
+  height: auto;
+  min-height: 4.7rem;
+}
+
+.faction-rep-layout:not(.is-collapsed) .rep-card .faction-rep-side-select {
+  flex-wrap: wrap;
+  row-gap: 0.45rem;
+}
+
+.faction-rep-layout:not(.is-collapsed) .rep-card .faction-rep-side-copy {
+  padding-right: 1.9rem;
+}
+
+.faction-rep-layout:not(.is-collapsed) .rep-card .faction-rep-star {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.45rem;
+}
+
+.rep-card .faction-rep-side-copy {
+  flex-basis: 8rem;
+}
+
+.rep-card-tracks {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rep-card-track {
+  display: grid;
+  grid-template-columns: 5.4rem 1.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  font-size: 0.76rem;
+  line-height: 1.3;
   color: var(--fog);
+}
+
+.rep-card-type {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rep-card-level {
+  border-radius: 3px;
+  background: var(--rank-color);
+  color: #10171c;
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-align: center;
+}
+
+.rep-card-level.is-unread {
+  background: rgba(148, 176, 196, 0.18);
+  color: var(--muted);
+}
+
+.rep-card-name {
+  overflow-wrap: anywhere;
+}
+
+.rep-card .faction-rep-side-copy strong {
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.rep-card-progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-card-bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(148, 176, 196, 0.18);
+}
+
+.rep-card-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--rank-color);
 }
 
 .faction-rep-star {

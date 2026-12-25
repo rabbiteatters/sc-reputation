@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import {
   factionDossierSrc,
   factionIconSrc,
@@ -7,11 +7,16 @@ import {
   repGuildTag,
   repOrgKind,
 } from '../lib/repOrgs'
+import { repLadder } from '../lib/repRanks'
 import {
   factionInitials,
+  formatRepProgress,
   formatRepRank,
   groupFactionReps,
   isFactionTracked,
+  nextRepRank,
+  repRankNumber,
+  repScaleColor,
   type FactionGroup,
   type FactionRepRecord,
   type FactionRepSort,
@@ -37,18 +42,6 @@ interface RepDossier {
   leadership: string
 }
 
-function primaryTrack(tracks: FactionRepRecord[]): FactionRepRecord | undefined {
-  return [...tracks].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-}
-
-function cardRank(group: FactionGroup): string {
-  const row = primaryTrack(group.tracks)
-  if (!row) return 'Rank unread'
-  const rank = formatRepRank(row)
-  if (group.tracks.length < 2) return rank
-  return `${row.track || 'Reputation'} · ${rank}`
-}
-
 const VIEW_ALL = '*'
 
 function FactionMark({ faction, logo }: { faction: string; logo: string }) {
@@ -72,6 +65,31 @@ function FactionMark({ faction, logo }: { faction: string; logo: string }) {
   return (
     <span className="faction-rep-mark is-fallback" aria-hidden>
       {factionInitials(faction)}
+    </span>
+  )
+}
+
+/** Rank type, level, name and progress for one track on a left-side card. */
+function CardTrack({ row }: { row: FactionRepRecord }) {
+  const level = repRankNumber(row)
+  const top = level > 0 && !nextRepRank(row)
+  const progress = top ? 1 : row.progress
+  const levels = repLadder(row.track, row.faction, row.rank).length
+  return (
+    <span
+      className="rep-card-track"
+      style={{ '--rank-color': repScaleColor((level - 1) / (levels - 1)) } as CSSProperties}
+    >
+      <span className="rep-card-type">{row.track || 'Reputation'}</span>
+      <span className={`rep-card-level${level ? '' : ' is-unread'}`}>
+        {level ? <span className="sr-only">Rank </span> : null}
+        {level || '–'}
+      </span>
+      <span className="rep-card-name">{row.rank || 'Rank unread'}</span>
+      <span className="rep-card-progress">{!level ? '' : top ? 'Max' : formatRepProgress(progress)}</span>
+      <span className="rep-card-bar" aria-hidden>
+        <i style={{ width: `${level ? progress * 100 : 0}%` }} />
+      </span>
     </span>
   )
 }
@@ -290,7 +308,7 @@ export function FactionRepPanel({
                 const tracked = isFactionTracked(store, group.faction)
                 return (
                   <li key={group.faction}>
-                    <div className={`faction-rep-side-item${chosen ? ' is-selected' : ''}${tracked ? ' is-tracked' : ''}`}>
+                    <div className={`faction-rep-side-item rep-card${chosen ? ' is-selected' : ''}${tracked ? ' is-tracked' : ''}`}>
                       <button
                         type="button"
                         className="faction-rep-side-select"
@@ -301,8 +319,14 @@ export function FactionRepPanel({
                         {sideOpen ? (
                           <span className="faction-rep-side-copy">
                             <strong>{group.faction}</strong>
-                            <span className="faction-rep-card-rank">{cardRank(group)}</span>
                             {group.standing ? <span>{group.standing}</span> : null}
+                          </span>
+                        ) : null}
+                        {sideOpen ? (
+                          <span className="rep-card-tracks">
+                            {group.tracks.map((row) => (
+                              <CardTrack key={row.track} row={row} />
+                            ))}
                           </span>
                         ) : null}
                       </button>
