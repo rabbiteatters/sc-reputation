@@ -19,6 +19,8 @@ interface Props {
   onForgetFolder: () => void
   onAllowFolder: () => void
   onScanFiles: (files: File[]) => void
+  onScanOlder: () => void
+  canScanOlder: boolean
   onClose: () => void
 }
 
@@ -74,6 +76,8 @@ export function RepScanSettingsPanel({
   onForgetFolder,
   onAllowFolder,
   onScanFiles,
+  onScanOlder,
+  canScanOlder,
   onClose,
 }: Props) {
   const folderRef = useRef<HTMLInputElement>(null)
@@ -104,6 +108,9 @@ export function RepScanSettingsPanel({
               onClick={() => (canPick ? onPickFolder() : folderRef.current?.click())}
             >
               {canPick ? 'Choose folder' : 'Scan a folder once'}
+            </button>
+            <button type="button" className="ghost" disabled={!canScanOlder} onClick={onScanOlder}>
+              Scan older screenshots
             </button>
             {picked ? (
               <button type="button" className="ghost" onClick={onForgetFolder}>

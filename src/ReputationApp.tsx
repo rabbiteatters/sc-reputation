@@ -27,6 +27,7 @@ import {
   summarizeRepReading,
 } from './lib/repOcr'
 import {
+  LOOK_BACK,
   loadScanSettings,
   loadSeenShots,
   rememberSeenShot,
@@ -83,6 +84,7 @@ export function ReputationApp() {
   const queueRef = useRef<File[]>([])
   const processingRef = useRef(false)
   const seenRef = useRef<Set<string>>(new Set())
+  const hasRanksRef = useRef(store.factions.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
   const enqueueFilesRef = useRef<(files: File[], source: ScanSource) => void>(() => {})
 
@@ -192,7 +194,7 @@ export function ReputationApp() {
       } else if (skipped === 1) {
         setStatus(
           from === 'print'
-            ? 'Print Screen captured, but that shot is not the Reputation & Career page'
+            ? 'The new screenshot does not show the Reputation & Career page'
             : 'That image is not the Reputation & Career page',
         )
       }
@@ -233,7 +235,9 @@ export function ReputationApp() {
         enqueueFiles(await readShots(shots), 'print')
       } else if (newestAt) {
         const span = settings.minutes === 1 ? 'minute' : `${settings.minutes} minutes`
-        setStatus(`No screenshots in the last ${span}. The newest is from ${formatWhen(newestAt)}`)
+        setStatus(
+          `No screenshots in the last ${span}. The newest is from ${formatWhen(newestAt)}. Use Scan older screenshots in Scan settings to go further back`,
+        )
       } else {
         setStatus(`No screenshots found in ${from.label}`)
       }
@@ -242,14 +246,36 @@ export function ReputationApp() {
     }
   }
 
+  async function scanOlder() {
+    try {
+      const from = source ?? (await allowPickedFolder())
+      if (!from) return
+      const { shots } = await from.list(LOOK_BACK)
+      const unread = shots.filter((shot) => !seenRef.current.has(shot.key))
+      if (unread.length) enqueueFiles(await readShots(unread), 'print')
+      else if (shots.length) setStatus(`The newest ${shots.length} screenshots have already been read`)
+      else setStatus(`No screenshots found in ${from.label}`)
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Could not scan the older screenshots')
+    }
+  }
+
   async function chooseFolder() {
     try {
       const folder = await pickShotFolder()
       if (!folder) return
       const allowed = await folderPermission(folder, true)
+      if (!allowed) setStatus(`The browser did not allow access to ${folder.name}`)
+      else if (!settings.auto) setStatus(`Using ${folder.name}. Auto scan is off, so press Scan latest`)
+      else if (!hasRanksRef.current) setStatus(`Using ${folder.name}. Looking for your ranks…`)
+      else setStatus(`Using ${folder.name}. New screenshots are scanned automatically`)
       setPicked({ folder, allowed })
       await saveShotFolder(folder)
-      setStatus(allowed ? `Using ${folder.name} for screenshots` : `The browser did not allow access to ${folder.name}`)
+      if (!allowed) return
+      const { newestAt } = await folderSource(folder).list({ minutes: 0, maxImages: 1 })
+      if (!newestAt) {
+        setStatus(`No screenshots found in ${folder.name}. Choose the folder that holds the images, not the one above it`)
+      }
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Could not open that folder')
     }
@@ -273,24 +299,34 @@ export function ReputationApp() {
 
   useEffect(() => {
     enqueueFilesRef.current = enqueueFiles
+    hasRanksRef.current = store.factions.length > 0
   })
 
   useEffect(() => {
     if (!settings.auto || !source) return
     let stopped = false
     let checking = false
+    let failing = false
+    // With no ranks saved yet, look past the limits once to find the existing ones.
+    let limits = hasRanksRef.current ? settings : LOOK_BACK
     const check = async () => {
       if (checking || stopped) return
       checking = true
       try {
-        const { shots } = await source.list(settings)
+        const { shots } = await source.list(limits)
         if (stopped) return
+        limits = settings
+        if (failing) setStatus('')
+        failing = false
         const fresh = shots.filter((shot) => !seenRef.current.has(shot.key))
         if (!fresh.length) return
         for (const shot of fresh) seenRef.current.add(shot.key)
         enqueueFilesRef.current(await readShots(fresh), 'print')
       } catch {
-        /* the folder may be back on the next check */
+        // The folder may be back on the next check.
+        if (stopped) return
+        failing = true
+        setStatus(`Could not read ${source.label}. Trying again…`)
       } finally {
         checking = false
       }
@@ -432,6 +468,8 @@ export function ReputationApp() {
             onForgetFolder={() => void forgetFolder()}
             onAllowFolder={() => void allowPickedFolder()}
             onScanFiles={scanFolderFiles}
+            onScanOlder={() => void scanOlder()}
+            canScanOlder={Boolean(source || picked) && !busy}
             onClose={() => setSettingsOpen(false)}
           />
         ) : null}

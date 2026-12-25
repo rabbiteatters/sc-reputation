@@ -5,10 +5,12 @@ Reads Star Citizen's Reputation & Career screenshots and tracks your rank with e
 ## Use it
 
 1. Open the page in Chrome or Edge.
-2. In **Scan settings**, choose the folder where the game saves your screenshots.
+2. In **Scan settings**, choose the folder where the game saves your screenshots. If you have no saved ranks yet, the page looks through your newest 100 screenshots, whatever their age. A reputation page takes a few seconds to read.
 3. In the game, open Reputation & Career, choose a faction, and press Print Screen. Auto scan reads the new screenshot while the page is open.
 
-You can also use **Scan latest**, choose images with **Scan screenshot**, or drop or paste them. Firefox and Safari can scan a folder once but cannot watch it.
+After that, auto scan and **Scan latest** follow the limits in **Scan settings**. **Scan older screenshots** checks the newest 100 again and reads any it has not read yet.
+
+You can also choose images with **Scan screenshot**, or drop or paste them. Firefox and Safari can scan a folder once but cannot watch it.
 
 ## Features
 

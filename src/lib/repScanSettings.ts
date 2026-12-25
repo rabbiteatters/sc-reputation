@@ -12,6 +12,9 @@ const SEEN_LIMIT = 500
 export const MAX_MINUTES = 10_080
 export const MAX_IMAGES = 100
 
+/** Older screenshots: any age, as many as one scan allows. */
+export const LOOK_BACK: ShotWindow = { minutes: 0, maxImages: MAX_IMAGES }
+
 export const DEFAULT_SCAN_SETTINGS: RepScanSettings = { auto: true, minutes: 30, maxImages: 10 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
