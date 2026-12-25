@@ -1,0 +1,40 @@
+# SC Faction Reputation
+
+Reads Star Citizen's Reputation & Career screenshots and tracks your rank with every faction and guild. Everything runs in your browser, and screenshots are not uploaded.
+
+## Use it
+
+1. Open the page in Chrome or Edge.
+2. In **Scan settings**, choose the folder where the game saves your screenshots.
+3. In the game, open Reputation & Career, choose a faction, and press Print Screen. Auto scan reads the new screenshot while the page is open.
+
+You can also use **Scan latest**, choose images with **Scan screenshot**, or drop or paste them. Firefox and Safari can scan a folder once but cannot watch it.
+
+## Features
+
+- **Scan settings:** the screenshot folder, the auto scan switch, how many minutes back to look, and the most images per scan.
+- **Ranks on one line:** reached ranks are lit, and the current rank is highlighted and filled with its progress. Click a rank to see its rep.
+- **Rep progress:** a percentage, estimated rep, and a bar divided into tenths. Rep is estimated from the bar fill and the rank thresholds in `src/lib/repRanks.ts`.
+- **Updates:** each change opens to show the values before and after.
+- **Factions and guilds:** cards show the current rank, each guild lists its factions, and starred factions stay at the top. Tracks such as Standing and Hauling stay separate.
+
+Scans are saved in your browser, separately for each address, so scans made on `localhost` do not appear on the published site.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+The page opens at `/sc-reputation/`. The local server adds three things the published site cannot have: it reads `Pictures\Star Citizen` without asking for a folder, and it shows the game's own icons and faction descriptions from your Star Citizen install. The published site shows the logo cropped from your screenshot instead. Set `STAR_CITIZEN_DIR` if the game is not in a usual folder.
+
+## Publish
+
+Pushing to `main` builds and publishes the page with GitHub Pages. In the repository's Settings, under Pages, set the source to **GitHub Actions** once.
+
+## Credits
+
+Contractor and guild rank thresholds are from [Citadel](https://citadelsc.com/). The rest come from the game's own rank names.
+
+Unofficial Star Citizen community tool, not affiliated with CIG or RSI.
