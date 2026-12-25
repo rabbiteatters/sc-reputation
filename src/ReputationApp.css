@@ -108,7 +108,8 @@
   color: var(--muted);
 }
 
-button.ghost {
+button.ghost,
+a.ghost {
   font-family: var(--font-body);
   font-size: 0.86rem;
   font-weight: 600;
@@ -118,9 +119,11 @@ button.ghost {
   border: 1px solid rgba(148, 176, 196, 0.28);
   background: transparent;
   color: var(--fog);
+  text-decoration: none;
   cursor: pointer;
 }
 
+a.ghost:hover,
 button.ghost:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.04);
 }
@@ -887,6 +890,42 @@ button.ghost:disabled {
   gap: 0.5rem;
   color: var(--fog);
   cursor: pointer;
+}
+
+.rep-share {
+  width: min(52rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  color: var(--ink);
+  background: #1a242b;
+}
+
+.rep-share::backdrop {
+  background: rgba(6, 10, 13, 0.72);
+}
+
+.rep-share-preview {
+  height: min(30rem, 52dvh);
+  margin: 0.75rem 0;
+  overflow: auto;
+  border: 1px solid rgba(148, 176, 196, 0.16);
+  border-radius: 8px;
+}
+
+.rep-share-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rep-share-preview .empty {
+  margin: 1rem;
+}
+
+.rep-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 @media (max-width: 860px) {

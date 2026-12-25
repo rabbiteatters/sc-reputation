@@ -40,6 +40,14 @@ export interface FactionRepStore {
   tracked: string[]
 }
 
+/** One faction or guild with all of its tracks. */
+export interface FactionGroup {
+  faction: string
+  tracks: FactionRepRecord[]
+  standing: string
+  logo: string
+}
+
 export type FactionRepSort = 'name' | 'recent'
 
 const KEY = 'sc-packages-faction-reps-v1'
@@ -417,12 +425,41 @@ export function repScaleColor(position: number): string {
   return `hsl(${Math.round(t * 125)} 74% ${Math.round(54 + t * 4)}%)`
 }
 
-export function factionStanding(tracks: FactionRepRecord[]): string {
+function factionStanding(tracks: FactionRepRecord[]): string {
   return [...tracks].sort((a, b) => b.updatedAt - a.updatedAt).find((row) => row.standing)?.standing ?? ''
 }
 
-export function factionLogo(tracks: FactionRepRecord[]): string {
+function factionLogo(tracks: FactionRepRecord[]): string {
   return tracks.find((row) => row.logo)?.logo ?? ''
+}
+
+export function factionInitials(name: string): string {
+  const parts = name.split(/\s+/).filter(Boolean)
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+/** Factions in list order, with starred ones first. */
+export function groupFactionReps(
+  store: FactionRepStore,
+  sort: FactionRepSort = 'name',
+): FactionGroup[] {
+  const byFaction = new Map<string, FactionRepRecord[]>()
+  for (const row of sortFactionReps(store.factions, sort)) {
+    byFaction.set(row.faction, [...(byFaction.get(row.faction) ?? []), row])
+  }
+  const groups = [...byFaction].map(([faction, tracks]) => ({
+    faction,
+    tracks,
+    standing: factionStanding(tracks),
+    logo: factionLogo(tracks),
+  }))
+  return [
+    ...groups.filter((group) => isFactionTracked(store, group.faction)),
+    ...groups.filter((group) => !isFactionTracked(store, group.faction)),
+  ]
 }
 
 export type RepTrend = 'up' | 'down' | 'same'

@@ -8,11 +8,11 @@ import {
   repOrgKind,
 } from '../lib/repOrgs'
 import {
-  factionLogo,
-  factionStanding,
+  factionInitials,
   formatRepRank,
+  groupFactionReps,
   isFactionTracked,
-  sortFactionReps,
+  type FactionGroup,
   type FactionRepRecord,
   type FactionRepSort,
   type FactionRepStore,
@@ -27,13 +27,6 @@ interface Props {
   onToggleTrack: (faction: string) => void
 }
 
-interface FactionGroup {
-  faction: string
-  tracks: FactionRepRecord[]
-  standing: string
-  logo: string
-}
-
 interface RepDossier {
   name: string
   description: string
@@ -42,14 +35,6 @@ interface RepDossier {
   founded: string
   headquarters: string
   leadership: string
-}
-
-function factionInitials(name: string): string {
-  const parts = name.split(/\s+/).filter(Boolean)
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('')
 }
 
 function primaryTrack(tracks: FactionRepRecord[]): FactionRepRecord | undefined {
@@ -225,23 +210,7 @@ export function FactionRepPanel({
   const [sideOpen, setSideOpen] = useState(true)
   const [selected, setSelected] = useState('')
   const [seenScanAt, setSeenScanAt] = useState(store.lastScanAt)
-  const factions = useMemo(() => sortFactionReps(store.factions, sort), [store.factions, sort])
-  const groups = useMemo(() => {
-    const next: FactionGroup[] = []
-    for (const row of factions) {
-      const current = next.at(-1)
-      if (current && current.faction === row.faction) current.tracks.push(row)
-      else next.push({ faction: row.faction, tracks: [row], standing: '', logo: '' })
-    }
-    const grouped = next.map((group) => ({
-      ...group,
-      standing: factionStanding(group.tracks),
-      logo: factionLogo(group.tracks),
-    }))
-    const tracked = grouped.filter((group) => isFactionTracked(store, group.faction))
-    const rest = grouped.filter((group) => !isFactionTracked(store, group.faction))
-    return [...tracked, ...rest]
-  }, [factions, store])
+  const groups = useMemo(() => groupFactionReps(store, sort), [store, sort])
 
   if (store.lastScanAt !== seenScanAt) {
     setSeenScanAt(store.lastScanAt)

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FactionRepPanel } from './components/FactionRepPanel'
 import { RepScanSettingsPanel } from './components/RepScanSettingsPanel'
+import { ShareDialog } from './components/ShareDialog'
 import {
   canPickFolder,
   captureTime,
@@ -75,6 +76,7 @@ export function ReputationApp() {
   const [dragOver, setDragOver] = useState(false)
   const [settings, setSettings] = useState<RepScanSettings>(loadScanSettings)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [local, setLocal] = useState<ShotSource | null>(null)
   const [picked, setPicked] = useState<PickedFolder | null>(null)
   const [sourceReady, setSourceReady] = useState(false)
@@ -390,6 +392,15 @@ export function ReputationApp() {
           >
             Scan settings
           </button>
+          <button
+            type="button"
+            className="ghost"
+            aria-haspopup="dialog"
+            disabled={!store.factions.length}
+            onClick={() => setShareOpen(true)}
+          >
+            Share
+          </button>
         </div>
         <input
           ref={fileRef}
@@ -430,6 +441,7 @@ export function ReputationApp() {
           onToggleTrack={(faction) => setStore((prev) => toggleFactionTrack(prev, faction))}
         />
       </main>
+      {shareOpen ? <ShareDialog store={store} onClose={() => setShareOpen(false)} /> : null}
     </div>
   )
 }

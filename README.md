@@ -16,6 +16,7 @@ You can also use **Scan latest**, choose images with **Scan screenshot**, or dro
 - **Ranks on one line:** reached ranks are lit, and the current rank is highlighted and filled with its progress. Click a rank to see its rep.
 - **Rep progress:** a percentage, estimated rep, and a bar divided into tenths. Rep is estimated from the bar fill and the rank thresholds in `src/lib/repRanks.ts`.
 - **Updates:** each change opens to show the values before and after.
+- **Share:** make a picture of all your ranks, your starred factions, or one faction, then copy, save or send it. You can also copy the ranks as text.
 - **Factions and guilds:** cards show the current rank, each guild lists its factions, and starred factions stay at the top. Tracks such as Standing and Hauling stay separate.
 
 Scans are saved in your browser, separately for each address, so scans made on `localhost` do not appear on the published site.
