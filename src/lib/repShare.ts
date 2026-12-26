@@ -5,6 +5,7 @@ import {
   formatRepProgress,
   formatRepRank,
   nextRepRank,
+  repRankNumber,
   repScaleColor,
   type FactionGroup,
   type FactionRepRecord,
@@ -14,10 +15,13 @@ const SCALE = 2
 const PAD = 28
 const GAP = 14
 const HEAD = 84
-const CELL_WIDTH = 580
-const CELL_HEIGHT = 104
+const CARD_WIDTH = 580
+/** Height with one rank type, and what each further type adds. */
+const CARD_HEIGHT = 104
+const TRACK_HEIGHT = 50
 const LOGO = 60
-/** Longer lists use two columns, so the picture stays readable in a chat. */
+const TYPE_WIDTH = 116
+/** With more rank types than this, two columns keep the picture readable in a chat. */
 const ONE_COLUMN_MAX = 5
 
 const DISPLAY = '"Exo 2", sans-serif'
@@ -26,25 +30,26 @@ const INK = '#e8eef3'
 const MUTED = '#8fa5b5'
 const MINT = '#4ecf7e'
 
-interface Cell {
-  group: FactionGroup
-  row: FactionRepRecord
+function trackName(row: FactionRepRecord): string {
+  return row.track || 'Reputation'
 }
 
-function rankLine(row: FactionRepRecord): string {
-  const next = nextRepRank(row)
-  return next ? `${formatRepProgress(row.progress)} to ${next}` : row.rank ? 'Highest rank' : ''
+function trackProgress(row: FactionRepRecord): string {
+  if (!repRankNumber(row)) return ''
+  return nextRepRank(row) ? formatRepProgress(row.progress) : 'Max'
 }
 
-/** Plain text for chats that do not take pictures. */
+/** Plain text for chats that do not take pictures. One line per faction keeps it under Discord's limit. */
 export function shareText(groups: FactionGroup[]): string {
-  const lines = groups.flatMap((group) =>
-    group.tracks.map((row) => {
-      const track = row.track && row.track !== 'Standing' ? ` (${row.track})` : ''
-      const progress = rankLine(row)
-      return `${group.faction}${track}: ${formatRepRank(row)}${progress ? `, ${progress}` : ''}`
-    }),
-  )
+  const lines = groups.map((group) => {
+    const tracks = group.tracks.map((row) => {
+      const progress = trackProgress(row)
+      return progress
+        ? `${trackName(row)} ${repRankNumber(row)} ${row.rank} (${progress})`
+        : `${trackName(row)} rank unread`
+    })
+    return `${group.faction}${group.standing ? ` (${group.standing})` : ''}: ${tracks.join(', ')}`
+  })
   return ['Star Citizen faction ranks', ...lines].join('\n')
 }
 
@@ -113,10 +118,19 @@ function drawRanks(ctx: CanvasRenderingContext2D, row: FactionRepRecord, x: numb
   })
 }
 
-function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, mark: HTMLImageElement | null, x: number, y: number) {
-  const { group, row } = cell
+function cardHeight(group: FactionGroup): number {
+  return CARD_HEIGHT + (group.tracks.length - 1) * TRACK_HEIGHT
+}
+
+function drawCard(
+  ctx: CanvasRenderingContext2D,
+  group: FactionGroup,
+  mark: HTMLImageElement | null,
+  x: number,
+  y: number,
+) {
   ctx.beginPath()
-  ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 10)
+  ctx.roundRect(x, y, CARD_WIDTH, cardHeight(group), 10)
   ctx.fillStyle = 'rgba(36, 50, 60, 0.75)'
   ctx.fill()
   ctx.strokeStyle = 'rgba(148, 176, 196, 0.2)'
@@ -124,7 +138,7 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, mark: HTMLImageElem
   ctx.stroke()
 
   const markX = x + 14
-  const markY = y + (CELL_HEIGHT - LOGO) / 2
+  const markY = y + (CARD_HEIGHT - LOGO) / 2
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(markX, markY, LOGO, LOGO, 8)
@@ -145,29 +159,37 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, mark: HTMLImageElem
   ctx.restore()
 
   const left = markX + LOGO + 14
-  const right = x + CELL_WIDTH - 14
+  const right = x + CARD_WIDTH - 14
   ctx.textAlign = 'right'
   ctx.font = `600 14px ${BODY}`
   ctx.fillStyle = MUTED
-  const track = row.track || 'Reputation'
-  ctx.fillText(track, right, y + 28)
-  const trackWidth = ctx.measureText(track).width
-  const progress = rankLine(row)
-  ctx.fillText(progress, right, y + 53)
-  const progressWidth = ctx.measureText(progress).width
-
+  ctx.fillText(group.standing, right, y + 28)
+  const standingWidth = ctx.measureText(group.standing).width
   ctx.textAlign = 'left'
   ctx.fillStyle = INK
   ctx.font = `700 18px ${DISPLAY}`
-  ctx.fillText(fitText(ctx, group.faction.toUpperCase(), right - left - trackWidth - 12), left, y + 29)
-  ctx.font = `600 16px ${BODY}`
-  ctx.fillText(fitText(ctx, formatRepRank(row), right - left - progressWidth - 12), left, y + 53)
-  drawRanks(ctx, row, left, y + 68, right - left)
+  ctx.fillText(fitText(ctx, group.faction.toUpperCase(), right - left - standingWidth - 12), left, y + 29)
+
+  group.tracks.forEach((row, index) => {
+    const top = y + index * TRACK_HEIGHT
+    const nameLeft = left + TYPE_WIDTH
+    ctx.fillStyle = MUTED
+    ctx.font = `600 15px ${BODY}`
+    ctx.fillText(fitText(ctx, trackName(row), TYPE_WIDTH - 8), left, top + 53)
+    ctx.fillStyle = INK
+    ctx.font = `600 16px ${BODY}`
+    const progress = trackProgress(row)
+    ctx.textAlign = 'right'
+    ctx.fillText(progress, right, top + 53)
+    ctx.textAlign = 'left'
+    const nameWidth = right - nameLeft - ctx.measureText(progress).width - 12
+    ctx.fillText(fitText(ctx, formatRepRank(row), nameWidth), nameLeft, top + 53)
+    drawRanks(ctx, row, left, top + 66, right - left)
+  })
 }
 
 /** Draws the ranks as one PNG. Everything stays in the browser. */
 export async function renderShareImage(groups: FactionGroup[]): Promise<Blob> {
-  const cells = groups.flatMap((group) => group.tracks.map((row): Cell => ({ group, row })))
   const [marks] = await Promise.all([
     Promise.all(groups.map(async (group) => [group.faction, await loadMark(group)] as const)),
     // Canvas text falls back to a system font unless the page fonts are already loaded.
@@ -176,10 +198,18 @@ export async function renderShareImage(groups: FactionGroup[]): Promise<Blob> {
     ),
   ])
   const markOf = new Map(marks)
-  const columns = cells.length > ONE_COLUMN_MAX ? 2 : 1
-  const lines = Math.ceil(cells.length / columns)
-  const width = PAD * 2 + columns * CELL_WIDTH + (columns - 1) * GAP
-  const height = HEAD + lines * CELL_HEIGHT + (lines - 1) * GAP + PAD
+  const rows = groups.flatMap((group) => group.tracks)
+  const columns = rows.length > ONE_COLUMN_MAX && groups.length > 1 ? 2 : 1
+  // Each card goes under the shorter column, so taller cards leave no holes.
+  const ends = Array.from({ length: columns }, () => HEAD)
+  const cards = groups.map((group) => {
+    const column = ends.indexOf(Math.min(...ends))
+    const y = ends[column]
+    ends[column] += cardHeight(group) + GAP
+    return { group, x: PAD + column * (CARD_WIDTH + GAP), y }
+  })
+  const width = PAD * 2 + columns * CARD_WIDTH + (columns - 1) * GAP
+  const height = Math.max(...ends) - GAP + PAD
 
   const canvas = document.createElement('canvas')
   canvas.width = width * SCALE
@@ -197,7 +227,7 @@ export async function renderShareImage(groups: FactionGroup[]): Promise<Blob> {
   ctx.fillStyle = MINT
   ctx.font = `700 28px ${DISPLAY}`
   ctx.fillText('SC FACTION REPUTATION', PAD, 52)
-  const updated = Math.max(...cells.map((cell) => cell.row.updatedAt))
+  const updated = Math.max(...rows.map((row) => row.updatedAt))
   if (updated > 0) {
     ctx.fillStyle = MUTED
     ctx.font = `600 15px ${BODY}`
@@ -206,11 +236,9 @@ export async function renderShareImage(groups: FactionGroup[]): Promise<Blob> {
     ctx.fillText(day, width - PAD, 51)
   }
 
-  cells.forEach((cell, index) => {
-    const x = PAD + (index % columns) * (CELL_WIDTH + GAP)
-    const y = HEAD + Math.floor(index / columns) * (CELL_HEIGHT + GAP)
-    drawCell(ctx, cell, markOf.get(cell.group.faction) ?? null, x, y)
-  })
+  for (const { group, x, y } of cards) {
+    drawCard(ctx, group, markOf.get(group.faction) ?? null, x, y)
+  }
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
